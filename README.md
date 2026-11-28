@@ -5,18 +5,19 @@ API RESTful desenvolvida em **Python 3** com **Flask-OpenAPI3**, **SQLAlchemy**,
 Diferente de químicas baseadas em óxidos metálicos (como NMC ou LCO), a curva de tensão de circuito aberto ($\text{OCV}$) das células LFP apresenta um **platô extremamente plano** entre $20\%$ e $80\%$ do Estado de Carga ($\text{SoC}$), mantendo-se praticamente constante entre $3,20\text{ V}$ e $3,35\text{ V}$ por célula. Por esse motivo, o serviço utiliza um *pipeline* de **Machine Learning supervisionado** embarcado para classificar a saúde do banco a partir de $6$ indicadores físicos acumulados pelo Sistema de Gerenciamento de Baterias (BMS), persistindo cada diagnóstico em banco relacional para auditoria.
 
 * **Repositório Front-End (Interface Web):** [`solarstorage-lfp-frontend`](https://github.com/lorragcc/solarstorage-lfp-frontend)
+* **Documentação Interativa da API (Swagger UI):** disponível em `http://127.0.0.1:5000/openapi/swagger` após iniciar o servidor.
 
 ---
 
 ## 🚀 Tecnologias Utilizadas
 
-- **Python 3.10+**
-- **Flask 3.0+ & Flask-OpenAPI3** — Framework web micro com geração automática de documentação Swagger/RapiDoc.
-- **Scikit-Learn 1.5+** — *Pipeline* de classificação embarcado (`SimpleImputer`, `StandardScaler`/`MinMaxScaler` e estimador otimizado).
-- **SQLAlchemy 2.0+** — ORM relacional para persistência do histórico de diagnósticos em **SQLite 3**.
-- **Pydantic 2.0+** — Validação rigorosa de contratos DTO e limites físicos dos sensores BMS.
-- **Flask-CORS** — Habilitação de requisições *Cross-Origin* para integração com o front-end.
-- **PyTest & Flake8** — Auditoria automatizada de métricas do modelo (*Quality Gate*), testes funcionais caixa-preta e análise estática PEP-8.
+* **Python 3.10+**
+* **Flask 3.0+ & Flask-OpenAPI3** — Framework web micro com geração automática de documentação Swagger/RapiDoc.
+* **Scikit-Learn 1.5+** — *Pipeline* de classificação embarcado (`SimpleImputer`, `StandardScaler`/`MinMaxScaler` e estimador otimizado).
+* **SQLAlchemy 2.0+** — ORM relacional para persistência do histórico de diagnósticos em **SQLite 3**.
+* **Pydantic 2.0+** — Validação rigorosa de contratos DTO e limites físicos dos sensores BMS.
+* **Flask-CORS** — Habilitação de requisições *Cross-Origin* para integração com o front-end.
+* **PyTest & Flake8** — Auditoria automatizada de métricas do modelo (*Quality Gate*), testes funcionais caixa-preta e análise estática PEP-8.
 
 ---
 
@@ -55,16 +56,16 @@ solarstorage-lfp-backend/
 
 ### 📂 Detalhamento das Camadas do Back-End
 
-- **`ml/` (Camada de Machine Learning — SOLID):**
-  - **`loader.py` (`Carregador`):** Lê arquivos CSV (como o `golden_dataset.csv`), valida a presença das $6$ colunas físicas e separa a matriz de entrada $X$ do vetor alvo $y$.
-  - **`predictor.py` (`Modelo`):** Carrega o *pipeline* `.pkl` uma única vez em memória (*Singleton*) para baixa latência e executa `predict()` e `predict_proba()`.
-  - **`evaluator.py` (`Avaliador`):** Calcula de forma padronizada as métricas de classificação (`accuracy`, `precision`, `recall` e `f1_score`) sobre conjuntos de validação.
-- **`controllers/` (Controladores REST):**
-  - **`prediction_controller.py`:** Orquestra a recepção dos indicadores BMS, aciona o módulo `Modelo.predizer()` e gerencia as transações (`commit`/`rollback`) de gravação, listagem e limpeza no SQLite.
-- **`model/` (Mapeamento de Dados / ORM):**
-  - **`prediction.py`:** Define a engine SQLite, a sessão transacional e a entidade relacional `LfpBatteryDiagnosis`, responsável por armazenar os parâmetros enviados e o diagnóstico emitido.
-- **`schemas/` (Validação DTO & Swagger):**
-  - **`prediction.py`:** Define `LfpBatteryInputSchema` com restrições físicas estritas (`ge` / `le`) para bloquear leituras absurdas de sensores antes mesmo da inferência (`HTTP 422`).
+* **`ml/` (Camada de Machine Learning — SOLID):**
+  * **`loader.py` (`Carregador`):** Lê arquivos CSV (como o `golden_dataset.csv`), valida a presença das $6$ colunas físicas e separa a matriz de entrada $X$ do vetor alvo $y$.
+  * **`predictor.py` (`Modelo`):** Carrega o *pipeline* `.pkl` uma única vez em memória (*Singleton*) para baixa latência e executa `predict()` e `predict_proba()`.
+  * **`evaluator.py` (`Avaliador`):** Calcula de forma padronizada as métricas de classificação (`accuracy`, `precision`, `recall` e `f1_score`) sobre conjuntos de validação.
+* **`controllers/` (Controladores REST):**
+  * **`prediction_controller.py`:** Orquestra a recepção dos indicadores BMS, aciona o módulo `Modelo.predizer()` e gerencia as transações (`commit`/`rollback`) de gravação, listagem e limpeza no SQLite.
+* **`model/` (Mapeamento de Dados / ORM):**
+  * **`prediction.py`:** Define a engine SQLite, a sessão transacional e a entidade relacional `LfpBatteryDiagnosis`, responsável por armazenar os parâmetros enviados e o diagnóstico emitido.
+* **`schemas/` (Validação DTO & Swagger):**
+  * **`prediction.py`:** Define `LfpBatteryInputSchema` com restrições físicas estritas (`ge` / `le`) para bloquear leituras absurdas de sensores antes mesmo da inferência (`HTTP 422`).
 
 ---
 
@@ -92,41 +93,98 @@ erDiagram
 
 ## 📋 Detalhamento dos Parâmetros de Telemetria (BMS)
 
-### 1. Atributos de Entrada (`LfpBatteryInputSchema`)
+### 1. Atributos de Entrada ($X$) e Limites Físicos do BMS (`LfpBatteryInputSchema`)
 
-- **`cycle_count` (Integer / Obrigatório / $[0;\; 5000]\text{ ciclos}$):** Contagem acumulada de ciclos equivalentes de carga e descarga do banco LFP.
-- **`battery_temp_c` (Float / Obrigatório / $[-20,0;\; 65,0]\;^\circ\text{C}$):** Temperatura operacional média das células medida pelos termistores do BMS. Altas temperaturas aceleram o crescimento da camada SEI e a perda de lítio ativo.
-- **`internal_resistance_mohm` (Float / Obrigatório / $[1,0;\; 250,0]\;\text{m}\Omega$):** Resistência interna ôhmica e de polarização do banco. O aumento da impedância interna é um dos indicadores físicos mais confiáveis de envelhecimento em células $\text{LiFePO}_4$.
-- **`fast_charge_pct` (Float / Obrigatório / $[0,0;\; 100,0]\;\%$):** Percentual de sessões de carregamento realizadas em regime rápido (alta corrente contínua).
-- **`avg_c_rate` (Float / Obrigatório / $[0,05;\; 5,00]\;\text{C}$):** Taxa média de corrente normalizada pela capacidade nominal do banco (ex.: $1,0\text{ C}$ descarrega a bateria em $1\text{ hora}$).
-- **`depth_of_discharge_pct` (Float / Obrigatório / $[5,0;\; 100,0]\;\%$):** Profundidade média de descarga ($\text{DoD}$) praticada em cada ciclo operacional.
+Selecionamos $6$ indicadores físico-operacionais representativos das quatro dimensões medidas pelo BMS no dataset (padrões de uso, comportamento de carga, ambiente térmico e medições elétricas):
+
+| Atributo Padronizado no Sistema | Unidade | Faixa Física Válida | Significado Eletroquímico e Operacional |
+| :--- | :--- | :--- | :--- |
+| **`cycle_count`** | $\text{ciclos}$ | $[0;\; 5000]$ | Contagem acumulada de ciclos equivalentes de carga/descarga |
+| **`battery_temp_c`** | $^\circ\text{C}$ | $[-20,0;\; 65,0]$ | Temperatura média operacional das células registrada pelo BMS |
+| **`internal_resistance_mohm`** | $\text{m}\Omega$ | $[1,0;\; 250,0]$ | Resistência interna ôhmica/polarização (indicador direto de envelhecimento LFP) |
+| **`fast_charge_pct`** | $\%$ | $[0,0;\; 100,0]$ | Percentual de sessões realizadas em recarga rápida (alta corrente) |
+| **`avg_c_rate`** | $\text{C-rate}$ ($\text{h}^{-1}$) | $[0,05;\; 5,00]$ | Taxa média de corrente normalizada pela capacidade nominal |
+| **`depth_of_discharge_pct`** | $\%$ | $[5,0;\; 100,0]$ | Profundidade média de descarga ($\text{DoD}$) por ciclo operacional |
+
+#### 🔍 Detalhamento Físico de Cada Indicador:
+* **`cycle_count` (Integer / Obrigatório):** Quantidade total de ciclos equivalentes acumulados pelo banco LFP. Apesar da alta durabilidade da estrutura olivina ($\text{LiFePO}_4$), a ciclagem elevada promove perda gradual de inventário de lítio ativo.
+* **`battery_temp_c` (Float / Obrigatório):** Temperatura média registrada pelos termistores do BMS. Operações contínuas acima de $40^\circ\text{C}$ aceleram o crescimento da camada passivadora SEI (*Solid Electrolyte Interphase*).
+* **`internal_resistance_mohm` (Float / Obrigatório):** Resistência interna medida por pulso ($\text{m}\Omega$). O aumento da impedância interna eleva a queda ôhmica sob carga e reduz a potência disponível do banco.
+* **`fast_charge_pct` (Float / Obrigatório):** Proporção percentual de recargas rápidas em corrente contínua. Correntes elevadas durante a recarga aumentam o risco de deposição metálica de lítio (*lithium plating*) no ânodo de grafite.
+* **`avg_c_rate` (Float / Obrigatório):** Taxa média de corrente normalizada pela capacidade nominal ($\text{C-rate}$). Valores altos indicam regime severo de solicitação elétrica.
+* **`depth_of_discharge_pct` (Float / Obrigatório):** Profundidade média de descarga ($\text{DoD}$) por ciclo. Ciclos profundos próximos a $100\%$ impõem maior estresse mecânico nos eletrodos.
 
 ### 2. Atributos de Saída Calculados pelo Modelo (`DiagnosisResponseSchema`)
 
-- **`prediction_label` (String):** Classificação binária emitida pelo *pipeline*:
-  - **`healthy` (`0`):** Banco LFP operando dentro da janela nominal de saúde e baixo risco.
-  - **`degraded` (`1`):** Alerta preventivo de degradação acentuada ou risco elevado de falha.
-- **`probability_degraded` (Float / $[0,0;\; 1,0]$):** Probabilidade posterior estimada pelo classificador de o banco pertencer à classe `degraded`.
+* **`prediction_label` (String):** Classificação binária emitida pelo *pipeline*:
+  * **`healthy` (`0`):** Banco LFP operando dentro da janela nominal de saúde e baixo risco.
+  * **`degraded` (`1`):** Alerta preventivo de degradação acentuada ou risco elevado de falha.
+* **`probability_degraded` (Float / $[0,0;\; 1,0]$):** Probabilidade posterior estimada pelo classificador de o banco pertencer à classe `degraded`.
 
 ---
 
 ## 🧠 Especificação do Sistema Inteligente & Pipeline de ML
 
-### 1. Engenharia de Dados e Prevenção de *Data Leakage*
+### 1. Contexto Técnico, Engenharia de Dados e Prevenção de *Data Leakage*
 
-- **Dataset Base:** *EV Battery Health & Degradation Dataset* (`vinay24baghira` — Kaggle), filtrado exclusivamente para a química **`LFP`** ($\approx 12.500$ registros) e versionado em `data/ev_battery_health_lfp.csv`.
-- **Prevenção de *Target Leakage*:** As colunas contínuas de alvo secundário (**`SOH`** e **`RUL`**) e identificadores são descartadas antes da divisão treino/teste ($80\% / 20\%$ estratificado com `seed = 7`).
-- **Tratamento de Ruído e Escalas Distintas:** Como `cycle_count` ($0$ a $5000$) e `avg_c_rate` ($0,05$ a $5,0$) operam em ordens de grandeza muito distintas e a base contém falhas pontuais de sensores (*missing values*), o *pipeline* encapsula **`SimpleImputer(strategy="median")`** e **`StandardScaler` / `MinMaxScaler`** ajustados exclusivamente nos *folds* de treino (`StratifiedKFold(10)`), evitando *data leakage* e *train-serving skew*.
+* **Dataset Base:** *EV Battery Health & Degradation Dataset* (`vinay24baghira` — Kaggle), filtrado exclusivamente para a química **`LFP`** ($\approx 12.500$ registros) e versionado em `data/ev_battery_health_lfp.csv`.
+* **Definição da Classe Alvo ($Y$):** Mapeamento binário a partir dos indicadores nativos de risco operacional (`failure_risk` / `degradation_category`):
+  * `0` (**`healthy`**): operação nominal / baixo risco.
+  * `1` (**`degraded`**): alerta preventivo de degradação / risco moderado ou alto de falha.
+* **Prevenção de *Target Leakage*:** As colunas contínuas de alvo secundário (**`SOH`** e **`RUL`**) e identificadores são descartados antes da divisão treino/teste ($80\% / 20\%$ estratificado com `seed = 7`).
+* **Tratamento de Ruído e Escalas Distintas:** Como `cycle_count` ($0$ a $5000$) e `avg_c_rate` ($0,05$ a $5,0$) operam em ordens de grandeza muito distintas e a base contém falhas pontuais de sensores (*missing values*), o *pipeline* encapsula **`SimpleImputer(strategy="median")`** e **`StandardScaler` / `MinMaxScaler`** ajustados exclusivamente nos *folds* de treino (`StratifiedKFold(10)`), evitando *data leakage* e *train-serving skew*.
 
-### 2. MVP Canvas, Critérios de Aceitação (BDD) & PerSpecML
+### 2. MVP Canvas — *SolarStorage LFP-Health ML*
 
-- **História de Usuário:** *Como engenheiro de O&M de sistemas de armazenamento (BESS), quero submeter os $6$ indicadores operacionais do BMS de um banco $\text{LiFePO}_4$ à API preditiva para detectar precocemente unidades em processo de degradação ou risco de falha.*
-- **Quality Gates (BDD):**
-  - Rejeição automática (`HTTP 422`) de qualquer parâmetro fora das fronteiras físicas do BMS (ISO/IEC 25010 — *Proteção contra erros*).
-  - Auditoria automatizada via `PyTest` sobre o `golden_dataset.csv` garantindo aderência aos *thresholds* mínimos de **Acurácia** ($\ge 0,88$) e **Recall** ($\ge 0,85$) antes de qualquer *release*.
-- **Segurança e Privacidade (LGPD):** Base composta exclusivamente por telemetria físico-operacional de baterias, sem dados pessoais identificáveis (PII); sanitização estrita de *payloads* via Pydantic e suporte a CORS.
+| Bloco | Definição |
+| :--- | :--- |
+| **Proposta de Valor** | Diagnosticar preventivamente a degradação e o risco de falha de bancos de baterias $\text{LiFePO}_4$ a partir da telemetria operacional do BMS, apoiando decisões de manutenção antes da perda crítica de capacidade. |
+| **Personas** | Engenheiro de Operação e Manutenção (O&M) de Usinas Solares/BESS e Gestor de Ativos de Armazenamento. |
+| **Jornadas Principais** | 1. Submeter os $6$ indicadores operacionais do banco LFP via API REST ou interface web.<br>2. Obter em tempo real a classificação (`healthy` ou `degraded`), a probabilidade associada e o histórico persistido no SQLite. |
+| **Métricas de Validação** | Acurácia $\ge 88\%$, *Recall* da classe `degraded` $\ge 85\%$ e latência de inferência $< 100\text{ ms}$. |
 
-### 3. Pipeline de Ciência de Dados (`notebook/model_training.ipynb`)
+### 3. História de Usuário e Critérios de Aceitação (BDD)
+
+> **História de Usuário:**
+> **Como** engenheiro de manutenção de sistemas de armazenamento (BESS),
+> **quero** submeter os indicadores operacionais acumulados de um banco de baterias $\text{LiFePO}_4$ em uma API integrada a um modelo preditivo,
+> **para** identificar antecipadamente unidades em processo de degradação ou risco operacional e programar intervenções preventivas.
+
+```gherkin
+Funcionalidade: Diagnóstico Preditivo de Saúde de Baterias LFP
+
+  Cenário: Classificação bem-sucedida de banco de baterias LFP em operação
+    Dado que o modelo de classificação LFP está carregado em memória na API
+    E os 6 indicadores operacionais respeitam os limites físicos do BMS
+    Quando o cliente envia uma requisição POST para "/api/v1/predict"
+    Então a API retorna status HTTP 200
+    E a resposta apresenta a classe predita ("healthy" ou "degraded") e a probabilidade de degradação
+    E o diagnóstico é persistido no banco de dados SQLite
+
+  Cenário: Rejeição de parâmetros fora dos limites físicos (ISO/IEC 25010 - Proteção contra erros)
+    Dado que o cliente informa um percentual de carga rápida inválido (fast_charge_pct = 100.1) ou ciclos negativos
+    Quando o cliente envia a requisição POST para "/api/v1/predict"
+    Então a API bloqueia a inferência e retorna status HTTP 422 (Unprocessable Entity)
+    E detalha qual atributo violou os limites físicos do domínio
+
+  Cenário: Auditoria automatizada de desempenho antes de release (Quality Gate)
+    Dado o conjunto de teste estratificado (Golden Dataset LFP)
+    Quando a suíte PyTest executa a verificação do artefato serializado (.pkl)
+    Então a acurácia global deve ser maior ou igual a 0.88
+    E o recall da classe "degraded" deve ser maior ou igual a 0.85
+```
+
+### 4. Matriz PerSpecML e ML Canvas
+
+| Dimensão | Especificação Técnica |
+| :--- | :--- |
+| **Tarefa de ML** | Classificação supervisionada binária (`healthy` vs. `degraded`) sobre dados tabulares numéricos. |
+| **Atributos de Entrada ($X$)** | `cycle_count` ($[0; 5000]$), `battery_temp_c` ($[-20; 65]^\circ\text{C}$), `internal_resistance_mohm` ($[1; 250]\;\text{m}\Omega$), `fast_charge_pct` ($[0; 100]\%$), `avg_c_rate` ($[0,05; 5,0]\text{ C}$) e `depth_of_discharge_pct` ($[5; 100]\%$). |
+| **Modo de Inferência** | *On-line* síncrono via endpoint REST (`POST /api/v1/predict`), com *pipeline* `.pkl` embarcado em memória (padrão *Singleton*). |
+| **Engenharia de Atributos** | Encapsulamento via `sklearn.pipeline.Pipeline` com `SimpleImputer(strategy="median")` e `StandardScaler` / `MinMaxScaler` ajustados exclusivamente no conjunto de treino. |
+| **Segurança e Privacidade (LGPD)** | Base composta exclusivamente por telemetria físico-operacional de baterias, sem dados pessoais identificáveis (PII); sanitização estrita de *payloads* via Pydantic e suporte a CORS. |
+
+### 5. Pipeline de Ciência de Dados (`notebook/model_training.ipynb`)
 
 O treinamento foi estruturado no Google Colab carregando o dataset diretamente via URL `raw` do GitHub para assegurar reprodutibilidade:
 
@@ -185,23 +243,21 @@ Projetados aplicando **Particionamento em Classes de Equivalência** e **Anális
 ## ⚙️ Como Executar o Back-End Localmente
 
 ### 1. Clonar o Repositório
-
 ```bash
 git clone https://github.com/lorragcc/solarstorage-lfp-backend.git
 cd solarstorage-lfp-backend
 ```
 
 ### 2. Criar e Ativar o Ambiente Virtual (`venv`)
-
-- **Windows (PowerShell / CMD):**
+* **Windows (PowerShell / CMD):**
   ```powershell
   python -m venv venv
   .\venv\Scripts\activate
   ```
-- **Linux / macOS:**
+* **Linux / macOS:**
   ```bash
-  python3 -m venv venv
-  source venv/bin/activate
+  python3 -m venv env
+  source env/bin/activate
   ```
 
 > **Nota para Windows (PowerShell):** Caso receba um erro de permissão ao ativar o ambiente virtual (`ps1 não pode ser carregado`), execute o comando abaixo no PowerShell antes de ativar:
@@ -211,13 +267,11 @@ cd solarstorage-lfp-backend
 > Ou utilize o terminal **Command Prompt (CMD)**.
 
 ### 3. Instalar Dependências
-
 ```bash
 pip install -r requirements.txt
 ```
 
 ### 4. Executar Análise Estática e Testes Automatizados
-
 ```bash
 # Validação de estilo e boas práticas PEP-8
 flake8 .
@@ -227,11 +281,9 @@ pytest -v
 ```
 
 ### 5. Executar a Aplicação
-
 ```bash
 python app.py
 ```
-
 O servidor estará acessível em `http://127.0.0.1:5000`.
 
 ---
@@ -239,7 +291,6 @@ O servidor estará acessível em `http://127.0.0.1:5000`.
 ## 📑 Documentação Interativa (OpenAPI 3 / Swagger)
 
 Com a API em execução, acesse no navegador:
-
-- **Swagger UI:** [http://127.0.0.1:5000/openapi/swagger](http://127.0.0.1:5000/openapi/swagger)
-- **RapiDoc:** [http://127.0.0.1:5000/openapi/rapidoc](http://127.0.0.1:5000/openapi/rapidoc)
-- **Especificação JSON OpenAPI:** [http://127.0.0.1:5000/openapi/openapi.json](http://127.0.0.1:5000/openapi/openapi.json)
+* **Swagger UI:** [http://127.0.0.1:5000/openapi/swagger](http://127.0.0.1:5000/openapi/swagger)
+* **RapiDoc:** [http://127.0.0.1:5000/openapi/rapidoc](http://127.0.0.1:5000/openapi/rapidoc)
+* **Especificação JSON OpenAPI:** [http://127.0.0.1:5000/openapi/openapi.json](http://127.0.0.1:5000/openapi/openapi.json)
