@@ -3,12 +3,12 @@
 import copy
 
 PAYLOAD_VALIDO_BASE = {
-    "cycle_count": 650,
-    "battery_temp_c": 27.5,
-    "internal_resistance_mohm": 18.5,
-    "fast_charge_pct": 22.0,
-    "avg_c_rate": 1.10,
-    "depth_of_discharge_pct": 60.0,
+    "cycle_count": 250,
+    "battery_temp_c": 24.0,
+    "internal_resistance_mohm": 12.5,
+    "fast_charge_pct": 10.0,
+    "avg_c_rate": 0.75,
+    "depth_of_discharge_pct": 45.0,
 }
 
 
@@ -27,10 +27,10 @@ def test_ct02_valor_limite_inferior_valido(client):
     """CT02: Fronteira inferior exata de todos os 6 atributos deve ser aceita (HTTP 200)."""
     payload = {
         "cycle_count": 0,
-        "battery_temp_c": -20.0,
+        "battery_temp_c": -30.0,
         "internal_resistance_mohm": 1.0,
         "fast_charge_pct": 0.0,
-        "avg_c_rate": 0.05,
+        "avg_c_rate": 0.01,
         "depth_of_discharge_pct": 5.0,
     }
     resposta = client.post("/api/v1/predict", json=payload)
@@ -41,7 +41,7 @@ def test_ct03_valor_limite_superior_valido(client):
     """CT03: Fronteira superior exata de todos os 6 atributos deve ser aceita (HTTP 200)."""
     payload = {
         "cycle_count": 5000,
-        "battery_temp_c": 65.0,
+        "battery_temp_c": 90.0,
         "internal_resistance_mohm": 250.0,
         "fast_charge_pct": 100.0,
         "avg_c_rate": 5.0,
@@ -98,3 +98,43 @@ def test_ct09_consulta_historico_diagnosticos(client):
     corpo = resposta.get_json()
     assert "predictions" in corpo
     assert len(corpo["predictions"]) >= 1
+
+
+def test_ct10_editar_diagnostico_recalcula_predicao(client):
+    """CT10: PUT por ID deve atualizar os atributos e recalcular o estado LFP."""
+    criado = client.post("/api/v1/predict", json=PAYLOAD_VALIDO_BASE).get_json()
+    diag_id = criado["id"]
+
+    payload_degradado = {
+        "cycle_count": 3100,
+        "battery_temp_c": 46.5,
+        "internal_resistance_mohm": 88.0,
+        "fast_charge_pct": 82.0,
+        "avg_c_rate": 2.80,
+        "depth_of_discharge_pct": 92.0,
+    }
+    resp_put = client.put(f"/api/v1/predictions/{diag_id}", json=payload_degradado)
+    assert resp_put.status_code == 200
+
+    atualizado = resp_put.get_json()
+    assert atualizado["id"] == diag_id
+    assert atualizado["cycle_count"] == 3100
+    assert atualizado["prediction_label"] == "degraded"
+
+
+def test_ct11_editar_diagnostico_inexistente_retorna_404(client):
+    """CT11: PUT para ID inexistente deve retornar HTTP 404."""
+    resposta = client.put("/api/v1/predictions/999999", json=PAYLOAD_VALIDO_BASE)
+    assert resposta.status_code == 404
+
+
+def test_ct12_excluir_diagnostico_por_id(client):
+    """CT12: DELETE por ID deve remover apenas o registro alvo (HTTP 200 e depois 404)."""
+    criado = client.post("/api/v1/predict", json=PAYLOAD_VALIDO_BASE).get_json()
+    diag_id = criado["id"]
+
+    resp_del = client.delete(f"/api/v1/predictions/{diag_id}")
+    assert resp_del.status_code == 200
+
+    resp_del_novamente = client.delete(f"/api/v1/predictions/{diag_id}")
+    assert resp_del_novamente.status_code == 404

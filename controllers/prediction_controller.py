@@ -6,6 +6,7 @@ from flask_openapi3 import APIBlueprint, Tag
 from ml.predictor import Modelo
 from model.prediction import SessionLocal, LfpBatteryDiagnosis
 from schemas.prediction import (
+    PredictionPathSchema,
     LfpBatteryInputSchema,
     DiagnosisResponseSchema,
     DiagnosisListSchema,
@@ -84,17 +85,63 @@ def listar_predicoes():
         sessao.close()
 
 
-@prediction_bp.delete(
-    "/predictions",
-    summary="Limpar histórico de diagnósticos LFP",
-    responses={200: MessageSchema},
+@prediction_bp.put(
+    "/predictions/<int:prediction_id>",
+    summary="Editar telemetria BMS e recalcular diagnóstico LFP",
+    responses={200: DiagnosisResponseSchema, 404: MessageSchema, 500: MessageSchema},
 )
-def limpar_predicoes():
-    """Remove todos os registros históricos do banco de dados."""
+def atualizar_predicao(path: PredictionPathSchema, body: LfpBatteryInputSchema):
+    """Atualiza os 6 indicadores de um diagnóstico existente e recalcula o SoH."""
+    dados = body.model_dump()
     sessao = SessionLocal()
     try:
-        sessao.query(LfpBatteryDiagnosis).delete()
+        registro = (
+            sessao.query(LfpBatteryDiagnosis)
+            .filter_by(id=path.prediction_id)
+            .first()
+        )
+        if not registro:
+            return {"message": f"Diagnóstico #{path.prediction_id} não encontrado."}, 404
+
+        resultado = Modelo.predizer(dados, _obter_caminho_modelo())
+
+        for campo, valor in dados.items():
+            setattr(registro, campo, valor)
+        registro.prediction_label = resultado["prediction_label"]
+        registro.probability_degraded = resultado["probability_degraded"]
+
         sessao.commit()
-        return {"message": "Histórico de diagnósticos removido com sucesso."}, 200
+        sessao.refresh(registro)
+        return registro.to_dict(), 200
+    except FileNotFoundError as exc:
+        sessao.rollback()
+        return {"message": str(exc)}, 500
+    except Exception as exc:
+        sessao.rollback()
+        return {"message": f"Erro ao atualizar diagnóstico: {exc}"}, 500
+    finally:
+        sessao.close()
+
+
+@prediction_bp.delete(
+    "/predictions/<int:prediction_id>",
+    summary="Excluir um diagnóstico LFP específico por ID",
+    responses={200: MessageSchema, 404: MessageSchema},
+)
+def excluir_predicao(path: PredictionPathSchema):
+    """Remove um registro específico do banco de dados SQLite."""
+    sessao = SessionLocal()
+    try:
+        registro = (
+            sessao.query(LfpBatteryDiagnosis)
+            .filter_by(id=path.prediction_id)
+            .first()
+        )
+        if not registro:
+            return {"message": f"Diagnóstico #{path.prediction_id} não encontrado."}, 404
+
+        sessao.delete(registro)
+        sessao.commit()
+        return {"message": f"Diagnóstico #{path.prediction_id} excluído com sucesso."}, 200
     finally:
         sessao.close()

@@ -4,38 +4,46 @@ from typing import List
 from pydantic import BaseModel, Field
 
 
+class PredictionPathSchema(BaseModel):
+    """Parâmetro de rota para identificação única de um diagnóstico LFP."""
+
+    prediction_id: int = Field(
+        ..., ge=1, description="ID numérico do diagnóstico LFP"
+    )
+
+
 class LfpBatteryInputSchema(BaseModel):
     """Indicadores operacionais extraídos do BMS do banco de baterias LFP."""
 
     cycle_count: int = Field(
         ..., ge=0, le=5000,
-        description="Total acumulado de ciclos de carga/descarga (0 a 5000)",
-        examples=[650],
+        description="Ciclos acumulados de carga/descarga (0 a 5000)",
+        examples=[250],
     )
     battery_temp_c: float = Field(
-        ..., ge=-20.0, le=65.0,
-        description="Temperatura média operacional das células (-20.0 a 65.0 °C)",
-        examples=[27.5],
+        ..., ge=-30.0, le=90.0,
+        description="Temperatura média operacional (-30.0 a 90.0 °C)",
+        examples=[24.0],
     )
     internal_resistance_mohm: float = Field(
         ..., ge=1.0, le=250.0,
-        description="Resistência interna medida pelo BMS (1.0 a 250.0 mOhm)",
-        examples=[18.5],
+        description="Resistência interna medida (1.0 a 250.0 mOhm)",
+        examples=[12.5],
     )
     fast_charge_pct: float = Field(
         ..., ge=0.0, le=100.0,
-        description="Percentual de recargas rápidas em corrente contínua (0.0 a 100.0%)",
-        examples=[22.0],
+        description="Percentual de recargas rápidas em CC (0.0 a 100.0 %)",
+        examples=[10.0],
     )
     avg_c_rate: float = Field(
-        ..., ge=0.05, le=5.0,
-        description="Taxa média de corrente em C-rate (0.05 a 5.0 C)",
-        examples=[1.10],
+        ..., ge=0.01, le=5.0,
+        description="Taxa média de corrente em C-rate (0.01 a 5.0 C)",
+        examples=[0.75],
     )
     depth_of_discharge_pct: float = Field(
         ..., ge=5.0, le=100.0,
-        description="Profundidade média de descarga por ciclo (5.0 a 100.0%)",
-        examples=[60.0],
+        description="Profundidade média de descarga DoD (5.0 a 100.0 %)",
+        examples=[45.0],
     )
 
 
